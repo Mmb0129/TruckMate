@@ -36,12 +36,14 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'phone': user.phoneNumber,
         'createdAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-
-      if (mounted) Navigator.pop(context);
+      // No pop: this is the first screen, and AuthGate switches to Home
+      // as soon as the profile document exists.
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

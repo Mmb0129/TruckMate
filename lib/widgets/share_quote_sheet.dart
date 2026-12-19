@@ -4,6 +4,7 @@ import 'package:printing/printing.dart';
 import '../models/quote_model.dart';
 import '../services/firestore_service.dart';
 import '../services/quote_pdf.dart';
+import '../services/tax_profile_service.dart';
 
 /// Lets the user pick how to send the quote, sends it, and marks a draft as Sent.
 Future<void> showShareQuoteSheet(BuildContext context, QuoteModel q) async {
@@ -85,7 +86,7 @@ Future<void> showShareQuoteSheet(BuildContext context, QuoteModel q) async {
       case 'print':
         await Printing.layoutPdf(
           name: quoteFileName(q),
-          onLayout: (_) => buildQuotePdf(q),
+          onLayout: (_) async => buildQuotePdf(q, panFooter: await currentPanFooter()),
         );
         return; // viewing is not sending
     }

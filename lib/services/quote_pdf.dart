@@ -13,27 +13,17 @@ import 'package:share_plus/share_plus.dart';
 
 import '../models/quote_model.dart';
 import '../utils/amount_in_words.dart';
+import 'letterhead.dart';
 import 'memo_pdf.dart' show formatRupees;
+import 'tax_profile_service.dart' show currentPanFooter;
 
-// Letterhead details, as on the visiting card.
-const bizName = 'MMM Trailer Service';
-const bizTagline = 'Expert in the art of Moving...';
-const bizAddress = 'No. 4688/4, 12th St, MMDA Mathur, Chennai - 600068';
-const bizPhones = '9384943004, 9842596918';
-const bizEmail = 'mmmtrailerservice@gmail.com';
-const bizWebsite = 'www.mmmtrailerservice.com';
+export 'letterhead.dart' show bizName, bizAddress, bizPhones, bizEmail, bizWebsite;
 
-const _navy = PdfColor.fromInt(0xFF0D1B4C);
-const _orange = PdfColor.fromInt(0xFFF57C00);
-const _grey = PdfColor.fromInt(0xFF5F6368);
 const _line = PdfColor.fromInt(0xFFCFD5E3);
 const _tint = PdfColor.fromInt(0xFFF1F4FA);
 const _noteTint = PdfColor.fromInt(0xFFFFF4E5);
 
-Uint8List? _logoCache;
 Uint8List? _signCache;
-pw.Font? _fontCache;
-pw.Font? _tamilCache;
 
 final _dateFmt = DateFormat('dd-MM-yyyy');
 
@@ -55,26 +45,14 @@ String _vehicleLine(QuoteModel q) =>
 String _chargeValue(QuoteCharge c) =>
     c.mode == ChargeMode.amount ? formatRupees(c.amount) : c.mode.label;
 
-Future<Uint8List> buildQuotePdf(QuoteModel q) async {
-  _logoCache ??=
-      (await rootBundle.load('assets/quote_logo.jpg')).buffer.asUint8List();
+/// [panFooter] e.g. "PAN: ABCDE1234F · Declaration u/s 393(4) furnished"; omitted when null.
+Future<Uint8List> buildQuotePdf(QuoteModel q, {String? panFooter}) async {
   _signCache ??=
       (await rootBundle.load('assets/memo_sign.png')).buffer.asUint8List();
-  _fontCache ??= pw.Font.ttf(
-    await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'),
-  );
-  _tamilCache ??= pw.Font.ttf(
-    await rootBundle.load('assets/fonts/NotoSansTamil-Regular.ttf'),
-  );
-
-  // User-typed text uses Noto (Tamil-capable); fixed English labels use Helvetica-Bold.
-  final base = pw.TextStyle(
-    font: _fontCache,
-    fontFallback: [_tamilCache!],
-    fontSize: 10,
-  );
-  final bold = pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 10);
-  final small = base.copyWith(fontSize: 8.5, color: _grey);
+  final kit = await PdfKit.load();
+  final base = kit.base;
+  final bold = kit.bold;
+  final small = kit.small;
 
   pw.Widget label(String t) => pw.Text(t, style: small);
 
@@ -88,48 +66,12 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
         ),
       );
 
-  final header = pw.Column(
-    children: [
-      pw.Row(
-        crossAxisAlignment: pw.CrossAxisAlignment.center,
-        children: [
-          pw.ClipRRect(
-            horizontalRadius: 6,
-            verticalRadius: 6,
-            child: pw.Image(pw.MemoryImage(_logoCache!), width: 150),
-          ),
-          pw.SizedBox(width: 16),
-          pw.Expanded(
-            child: pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text(
-                  bizName.toUpperCase(),
-                  style: bold.copyWith(fontSize: 17, color: _navy),
-                ),
-                pw.Text(
-                  bizTagline,
-                  style: base.copyWith(fontSize: 9, color: _orange),
-                ),
-                pw.SizedBox(height: 6),
-                pw.Text(bizAddress, style: small, textAlign: pw.TextAlign.right),
-                pw.Text('Ph: $bizPhones', style: small),
-                pw.Text('$bizEmail  |  $bizWebsite', style: small),
-              ],
-            ),
-          ),
-        ],
-      ),
-      pw.SizedBox(height: 8),
-      pw.Container(height: 3, color: _navy),
-      pw.Container(height: 1.5, color: _orange),
-    ],
-  );
+  final header = letterhead(kit);
 
   final titleRow = pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.end,
     children: [
-      pw.Text('QUOTATION', style: bold.copyWith(fontSize: 18, color: _navy)),
+      pw.Text('QUOTATION', style: bold.copyWith(fontSize: 18, color: pdfNavy)),
       pw.Spacer(),
       pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -186,7 +128,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
     border: pw.TableBorder.all(color: _line, width: 0.6),
     children: [
       pw.TableRow(
-        decoration: const pw.BoxDecoration(color: _navy),
+        decoration: const pw.BoxDecoration(color: pdfNavy),
         children: [
           cell('S.No', style: bold.copyWith(color: PdfColors.white)),
           cell('Description', style: bold.copyWith(color: PdfColors.white)),
@@ -218,7 +160,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
   final payment = pw.Container(
     padding: const pw.EdgeInsets.all(10),
     decoration: pw.BoxDecoration(
-      border: pw.Border.all(color: _orange, width: 0.8),
+      border: pw.Border.all(color: pdfOrange, width: 0.8),
       borderRadius: pw.BorderRadius.circular(6),
     ),
     child: pw.Column(
@@ -226,7 +168,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
       children: [
         pw.Text(
           q.pricing == PricingMode.perTon ? 'PAYMENT (ESTIMATED)' : 'PAYMENT',
-          style: bold.copyWith(color: _navy),
+          style: bold.copyWith(color: pdfNavy),
         ),
         pw.SizedBox(height: 4),
         pw.Text(
@@ -253,7 +195,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
     child: pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
-        pw.Text('NOTE', style: bold.copyWith(color: _navy)),
+        pw.Text('NOTE', style: bold.copyWith(color: pdfNavy)),
         pw.SizedBox(height: 4),
         pw.Text(q.note.trim(), style: base),
       ],
@@ -264,7 +206,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
   final termsBlock = pw.Column(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
     children: [
-      pw.Text('TERMS & CONDITIONS', style: bold.copyWith(color: _navy)),
+      pw.Text('TERMS & CONDITIONS', style: bold.copyWith(color: pdfNavy)),
       pw.SizedBox(height: 4),
       for (var i = 0; i < terms.length; i++)
         pw.Padding(
@@ -294,12 +236,19 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
       header: (ctx) => ctx.pageNumber == 1
           ? pw.Padding(padding: const pw.EdgeInsets.only(bottom: 10), child: header)
           : pw.SizedBox(),
-      footer: (ctx) => pw.Row(
+      footer: (ctx) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text('This is a computer-generated quotation.', style: small),
-          pw.Spacer(),
-          if (ctx.pagesCount > 1)
-            pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: small),
+          if (panFooter != null)
+            pw.Text(panFooter, style: small.copyWith(color: pdfNavy)),
+          pw.Row(
+            children: [
+              pw.Text('This is a computer-generated quotation.', style: small),
+              pw.Spacer(),
+              if (ctx.pagesCount > 1)
+                pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}', style: small),
+            ],
+          ),
         ],
       ),
       build: (_) => [
@@ -311,7 +260,7 @@ Future<Uint8List> buildQuotePdf(QuoteModel q) async {
         pw.SizedBox(height: 10),
         chargeTable,
         pw.SizedBox(height: 4),
-        pw.Text(amountInWords(q.total), style: base.copyWith(color: _grey)),
+        pw.Text(amountInWords(q.total), style: base.copyWith(color: pdfGrey)),
         if (q.showPayment) ...[pw.SizedBox(height: 10), payment],
         if (q.note.trim().isNotEmpty) ...[pw.SizedBox(height: 10), noteBlock],
         if (terms.isNotEmpty) ...[pw.SizedBox(height: 10), termsBlock],
@@ -392,7 +341,7 @@ Future<File> _writeTemp(String name, List<int> bytes) async {
 bool _picked(ShareResult r) => r.status != ShareResultStatus.dismissed;
 
 Future<bool> shareQuotePdf(QuoteModel q) async {
-  final file = await _writeTemp(quoteFileName(q), await buildQuotePdf(q));
+  final file = await _writeTemp(quoteFileName(q), await buildQuotePdf(q, panFooter: await currentPanFooter()));
   return _picked(await Share.shareXFiles(
     [XFile(file.path, mimeType: 'application/pdf')],
     text: '$bizName - Quotation ${q.quoteNoText}',
@@ -401,7 +350,7 @@ Future<bool> shareQuotePdf(QuoteModel q) async {
 
 /// Shares the first page as a JPG (WhatsApp shows it inline).
 Future<bool> shareQuoteJpg(QuoteModel q) async {
-  final pdf = await buildQuotePdf(q);
+  final pdf = await buildQuotePdf(q, panFooter: await currentPanFooter());
   final page = await Printing.raster(pdf, pages: [0], dpi: 170).first;
   final jpg = img.encodeJpg(page.asImage(), quality: 88);
   final file = await _writeTemp(quoteFileName(q, ext: 'jpg'), jpg);
@@ -417,7 +366,7 @@ Future<bool> shareQuoteText(QuoteModel q) async =>
 /// Opens the phone's mail app with To, CC, subject, body and the PDF filled in.
 /// Falls back to the share sheet when no mail app is available; returns false then.
 Future<bool> emailQuote(QuoteModel q) async {
-  final file = await _writeTemp(quoteFileName(q), await buildQuotePdf(q));
+  final file = await _writeTemp(quoteFileName(q), await buildQuotePdf(q, panFooter: await currentPanFooter()));
   try {
     await FlutterEmailSender.send(
       Email(

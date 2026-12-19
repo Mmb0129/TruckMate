@@ -3,7 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/trip_model.dart';
 import '../models/truck_model.dart';
 import '../models/memo_model.dart';
+import '../models/partner_model.dart';
 import '../models/quote_model.dart';
+import '../models/tax_profile.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -157,4 +159,134 @@ class FirestoreService {
   Future<void> setNextQuoteNo(int next) async {
     await _counters.set({'quoteNo': next - 1}, SetOptions(merge: true));
   }
+
+  // ── TDS declaration (Section 393(4), formerly 194C(6)) ──
+
+  CollectionReference<Map<String, dynamic>> get _declarants =>
+      _db.collection('users').doc(uid).collection('declarants');
+
+  CollectionReference<Map<String, dynamic>> get _declarations =>
+      _db.collection('users').doc(uid).collection('declarations');
+
+  Stream<List<Declarant>> getDeclarants() {
+    return _declarants.snapshots().map((s) {
+      final list = s.docs.map((d) => Declarant.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => a.isPrimary == b.isPrimary
+          ? a.name.compareTo(b.name)
+          : (a.isPrimary ? -1 : 1));
+      return list;
+    });
+  }
+
+  Future<List<Declarant>> getDeclarantsOnce() => getDeclarants().first;
+
+  /// Saves the owner; returns it with its id. Only one owner can be primary.
+  Future<Declarant> saveDeclarant(Declarant d) async {
+    final ref = d.id.isEmpty ? _declarants.doc() : _declarants.doc(d.id);
+    final batch = _db.batch();
+    if (d.isPrimary) {
+      final others = await _declarants.where('isPrimary', isEqualTo: true).get();
+      for (final o in others.docs) {
+        if (o.id != ref.id) batch.update(o.reference, {'isPrimary': false});
+      }
+    }
+    batch.set(ref, d.toMap());
+    await batch.commit();
+    d.id = ref.id;
+    return d;
+  }
+
+  Future<void> deleteDeclarant(String id) => _declarants.doc(id).delete();
+
+  Stream<List<DeclarationRecord>> getDeclarations(String fy) {
+    return _declarations
+        .where('fy', isEqualTo: fy)
+        .snapshots()
+        .map((s) => s.docs.map((d) => DeclarationRecord.fromMap(d.data())).toList());
+  }
+
+  Future<void> saveDeclaration(DeclarationRecord r) =>
+      _declarations.doc(r.key).set(r.toMap());
+
+  Future<void> deleteDeclaration(DeclarationRecord r) =>
+      _declarations.doc(r.key).delete();
+
+  // ── Partner payments (trucks hired from partners) ──
+  // Trips are one flat collection with a 'month' field, so a month across all
+  // partners is a single equality query (no composite index needed).
+
+  CollectionReference<Map<String, dynamic>> get _partners =>
+      _db.collection('users').doc(uid).collection('partners');
+
+  CollectionReference<Map<String, dynamic>> get _partnerTrips =>
+      _db.collection('users').doc(uid).collection('partnerTrips');
+
+  CollectionReference<Map<String, dynamic>> get _settlements =>
+      _db.collection('users').doc(uid).collection('partnerSettlements');
+
+  Stream<List<Partner>> getPartners() => _partners.snapshots().map(
+    (s) =>
+        s.docs.map((d) => Partner.fromMap(d.id, d.data())).toList()..sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        ),
+  );
+
+  Future<Partner> savePartner(Partner p) async {
+    final ref = p.id.isEmpty ? _partners.doc() : _partners.doc(p.id);
+    await ref.set(p.toMap());
+    p.id = ref.id;
+    return p;
+  }
+
+  /// Refuses while the partner still has trips, so no statement loses its partner.
+  Future<void> deletePartner(String id) async {
+    final trips = await _partnerTrips
+        .where('partnerId', isEqualTo: id)
+        .limit(1)
+        .get();
+    if (trips.docs.isNotEmpty) {
+      throw StateError('This partner has trips. Delete their trips first.');
+    }
+    await _partners.doc(id).delete();
+  }
+
+  Stream<List<PartnerTrip>> getPartnerTripsForMonth(String month) =>
+      _partnerTrips
+          .where('month', isEqualTo: month)
+          .snapshots()
+          .map((s) => s.docs.map((d) => PartnerTrip.fromMap(d.id, d.data())).toList());
+
+  /// All trips of one partner (vehicle suggestions in the trip form).
+  Future<List<PartnerTrip>> getPartnerTripsOnce(String partnerId) async {
+    final s = await _partnerTrips.where('partnerId', isEqualTo: partnerId).get();
+    return s.docs.map((d) => PartnerTrip.fromMap(d.id, d.data())).toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  Future<PartnerTrip> savePartnerTrip(PartnerTrip t) async {
+    final ref = t.id.isEmpty ? _partnerTrips.doc() : _partnerTrips.doc(t.id);
+    t.createdAt ??= DateTime.now();
+    await ref.set(t.toMap());
+    t.id = ref.id;
+    return t;
+  }
+
+  Future<void> deletePartnerTrip(String id) => _partnerTrips.doc(id).delete();
+
+  Stream<List<Settlement>> getSettlements(String month) => _settlements
+      .where('month', isEqualTo: month)
+      .snapshots()
+      .map((s) => s.docs.map((d) => Settlement.fromMap(d.data())).toList());
+
+  Stream<Settlement> getSettlement(String partnerId, String month) => _settlements
+      .doc(Settlement.keyFor(partnerId, month))
+      .snapshots()
+      .map(
+        (d) => d.exists
+            ? Settlement.fromMap(d.data()!)
+            : Settlement(partnerId: partnerId, month: month),
+      );
+
+  Future<void> saveSettlement(Settlement s) =>
+      _settlements.doc(s.key).set(s.toMap());
 }

@@ -7,6 +7,7 @@ import '../models/quote_model.dart';
 import '../services/firestore_service.dart';
 import '../services/memo_pdf.dart' show formatRupees;
 import '../services/quote_pdf.dart';
+import '../services/tax_profile_service.dart';
 import '../widgets/share_quote_sheet.dart';
 
 class QuoteFormScreen extends StatefulWidget {
@@ -269,7 +270,7 @@ class _QuoteFormScreenState extends State<QuoteFormScreen> {
     if (!_isEdit) q.quoteNo = _nextNo ?? 0;
     await Printing.layoutPdf(
       name: quoteFileName(q),
-      onLayout: (_) => buildQuotePdf(q),
+      onLayout: (_) async => buildQuotePdf(q, panFooter: await currentPanFooter()),
     );
   }
 

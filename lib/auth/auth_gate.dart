@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../screens/home_screen.dart';
 import 'login_phone_screen.dart';
 import 'profile_setup_screen.dart';
-import 'verify_otp_screen.dart';
 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key});
@@ -22,9 +21,9 @@ class AuthGate extends StatelessWidget {
         if (user == null) {
           return const LoginPhoneScreen();
         }
-        // user is logged in → check if profile exists
-        return FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          future: FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+        // Logged in: watch the profile, so saving it on first login moves on to Home.
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('users').doc(user.uid).snapshots(),
           builder: (context, profSnap) {
             if (profSnap.connectionState == ConnectionState.waiting) {
               return const Scaffold(body: Center(child: CircularProgressIndicator()));

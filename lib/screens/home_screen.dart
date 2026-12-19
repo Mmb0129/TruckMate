@@ -8,6 +8,9 @@ import 'truck_details_screen.dart';
 import 'add_truck_screen.dart';
 import 'memo_list_screen.dart';
 import 'quote_list_screen.dart';
+import 'declarations_screen.dart';
+import 'partner_payments_screen.dart';
+import 'edit_profile_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -125,7 +128,23 @@ class HomeScreen extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 12),
+                    Center(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const EditProfileScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.edit_rounded, size: 18),
+                        label: const Text('Edit profile'),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
                     _DrawerInfoTile(
                       icon: Icons.phone,
                       label: 'Phone',
@@ -166,6 +185,34 @@ class HomeScreen extends StatelessWidget {
                       },
                       icon: const Icon(Icons.request_quote_rounded),
                       label: const Text('Quotations'),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const DeclarationsScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.verified_user_rounded),
+                      label: const Text('TDS Declarations'),
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const PartnerPaymentsScreen(),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.handshake_rounded),
+                      label: const Text('Partner Payments'),
                     ),
                     const SizedBox(height: 12),
                     FilledButton.icon(
@@ -216,30 +263,6 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(top: 24, right: 8),
-            child: IconButton.filledTonal(
-              tooltip: 'Quotations',
-              icon: const Icon(Icons.request_quote_rounded),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const QuoteListScreen()),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 24, right: 12),
-            child: IconButton.filledTonal(
-              tooltip: 'Memos',
-              icon: const Icon(Icons.receipt_long_rounded),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const MemoListScreen()),
-              ),
-            ),
-          ),
-        ],
         leadingWidth: 74,
         leading: Builder(
           builder: (ctx) =>
@@ -294,11 +317,16 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    company,
-                    style: textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.onSurface,
+                  // Shrinks a long business name instead of cutting it off.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      company,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -315,7 +343,50 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
       body: SafeArea(
-        child: StreamBuilder<List<TruckModel>>(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  _QuickAction(
+                    icon: Icons.handshake_rounded,
+                    label: 'Partners',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PartnerPaymentsScreen()),
+                    ),
+                  ),
+                  _QuickAction(
+                    icon: Icons.request_quote_rounded,
+                    label: 'Quotes',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const QuoteListScreen()),
+                    ),
+                  ),
+                  _QuickAction(
+                    icon: Icons.receipt_long_rounded,
+                    label: 'Memos',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MemoListScreen()),
+                    ),
+                  ),
+                  _QuickAction(
+                    icon: Icons.verified_user_rounded,
+                    label: 'TDS',
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DeclarationsScreen()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const DeclarationReminder(),
+            Expanded(
+              child: StreamBuilder<List<TruckModel>>(
           stream: service.getTrucks(),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -353,6 +424,9 @@ class HomeScreen extends StatelessWidget {
               },
             );
           },
+              ),
+            ),
+          ],
         ),
       ),
       floatingActionButton: Padding(
@@ -366,6 +440,53 @@ class HomeScreen extends StatelessWidget {
           },
           icon: const Icon(Icons.local_shipping_rounded),
           label: const Text('Add Truck'),
+        ),
+      ),
+    );
+  }
+}
+
+/// Labelled shortcut under the header (one of four in a row).
+class _QuickAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _QuickAction({required this.icon, required this.label, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Material(
+          color: cs.secondaryContainer.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(18),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: cs.onSecondaryContainer),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSecondaryContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
